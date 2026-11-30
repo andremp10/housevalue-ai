@@ -7,7 +7,7 @@ Referência: [manual oficial e-Software, seção 2.7](https://www.gov.br/inpi/pt
 | Título | HouseValue AI; confirmar título pretendido para registro |
 | Titular(es) dos direitos patrimoniais | **Pendente:** identificação, CPF/CNPJ, endereço, telefone e e-mail; confirmar titularidade com os responsáveis |
 | Autor(es) | André Menezes Paula (nome informado pelo autor); CPF e endereço a preencher privadamente; confirmar eventuais coautores e vínculos |
-| Data de criação ou publicação | **Pendente de confirmação do autor:** informar a data real de criação ou publicação. O repositório foi criado em 23/11/2026; essa data é uma referência documental, não necessariamente a data de criação do programa. |
+| Data de criação ou publicação | 23/11/2026 — data de criação informada pelo autor |
 | Linguagem(ns) de programação | Python e JavaScript; confirmar seleção aplicável no formulário |
 | Campo(s) de aplicação | HB01 — Habitação (mercado habitacional); MT06 — Matemática Aplicada (análise estatística). Classificação proposta conforme a [tabela oficial de campos de aplicação](https://www.gov.br/inpi/pt-br/assuntos/programas-de-computador/campo_de_aplicacao.pdf); confirmar no e-Software. |
 | Tipo(s) de programa | IA01 — Inteligência Artificial; IA02 — Sistemas Especialistas. Classificação proposta conforme a [tabela oficial de tipos de programa](https://www.gov.br/inpi/pt-br/assuntos/programas-de-computador/tipos_de_programa.pdf); confirmar no e-Software. |
