@@ -1,4 +1,4 @@
-import { esc, nf } from "./util.js";
+import { esc, nf } from "./util.js?v=20261130";
 // Componentes de entrada do simulador. Cada um recebe o metadado do campo vindo de
 // /api/form-options (limites, opções e distribuição de treino) e expõe:
 //   { el, set(value), setError(msg), setChanged(bool) }
@@ -31,9 +31,12 @@ function shell(f, { wide = false, labelFor = null, extraTop = "" } = {}) {
     body: el.querySelector(".field__body"),
     setError(msg) {
       const e = el.querySelector(".field__err");
+      const changed = el.classList.contains("has-error") !== Boolean(msg);
       e.hidden = !msg;
       e.textContent = msg || "";
       el.classList.toggle("has-error", Boolean(msg));
+      el.querySelectorAll("input, select").forEach((input) => input.setAttribute("aria-invalid", String(Boolean(msg))));
+      if (changed) el.dispatchEvent(new CustomEvent("field-validity", { bubbles: true }));
     },
     setChanged(on) { el.classList.toggle("is-changed", Boolean(on)); },
   };

@@ -18,7 +18,8 @@ Demonstração acadêmica (TK0231/UFC) de um fluxo completo de Machine Learning:
 ## População representada
 1460 vendas residenciais em Ames, Iowa (EUA), entre 2006 e 2010 (Kaggle — House Prices: Advanced Regression Techniques). Faixa de preços observada: US$ 34.900 a US$ 755.000 (mediana US$ 163.000).
 
-## Métricas (holdout de 292 imóveis, avaliação única)
+## Métricas (holdout de 292 imóveis)
+O holdout não treinou o modelo atual, mas já havia sido consultado na v1; não é uma avaliação totalmente inédita do projeto. A triagem das variáveis ocorreu antes da validação cruzada e pode torná-la otimista.
 | Métrica | Modelo | Baseline (mediana) |
 |---|---|---|
 | RMSLE (primária) | 0,1367 | 0,4323 |

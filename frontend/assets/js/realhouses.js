@@ -1,8 +1,8 @@
 // Aba "Imóveis reais": roda o modelo nas casas vendidas do holdout (nunca vistas no treino)
 // e compara cada estimativa com o preço real da venda.
-import { api, ApiError } from "./api.js";
-import * as charts from "./charts.js";
-import { $, algoName, errorStatus, esc, fmtField, nf, pct, saleText, signedPct, signedUsd, toast, usd } from "./util.js";
+import { api, ApiError } from "./api.js?v=20261130";
+import * as charts from "./charts.js?v=20261130";
+import { $, algoName, errorStatus, esc, fmtField, nf, pct, saleText, signedPct, signedUsd, toast, usd } from "./util.js?v=20261130";
 
 const S = { data: null, fields: [], selected: null, rows: [], hooks: {}, running: false };
 const DETAIL_ORDER = ["neighborhood", "gr_liv_area_m2", "total_bsmt_m2", "lot_area_m2", "bedroom_abv_gr", "full_bath", "overall_qual", "overall_cond", "kitchen_qual", "year_built", "year_remod_add", "garage_cars", "fireplaces", "central_air"];
@@ -10,7 +10,16 @@ const DETAIL_ORDER = ["neighborhood", "gr_liv_area_m2", "total_bsmt_m2", "lot_ar
 export async function initRealHouses(hooks) {
   S.hooks = hooks;
   $("#btn-run").addEventListener("click", () => run(true));
-  ["#f-search", "#f-result", "#f-sort"].forEach((sel) => $(sel).addEventListener("input", () => { renderTable(); drawChart(); }));
+  ["#f-search", "#f-result", "#f-sort"].forEach((sel) => $(sel).addEventListener("input", () => {
+    renderTable();
+    if (!S.rows.length) {
+      S.selected = null;
+      drawChart();
+      $("#detail").innerHTML = '<p class="fine">Nenhuma casa com esses filtros. Ajuste a busca para ver os detalhes.</p>';
+      $("#real-live").textContent = "Nenhuma casa com esses filtros.";
+    } else if (!S.rows.some((r) => r.id === S.selected)) select(S.rows[0].id, {});
+    else drawChart();
+  }));
   const table = $("#real-table");
   table.addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) select(Number(tr.dataset.id), { fromTable: true }); });
   table.addEventListener("keydown", onTableKey);
@@ -38,6 +47,7 @@ async function run(announce) {
     select(keep ? S.selected : typicalRow().id, {});
     if (announce) toast(`Modelo executado de novo em ${nf(sm.n)} casas.`);
   } catch (e) {
+    $("#real-state").hidden = false;
     $("#real-state").innerHTML = `<div class="state-error"><span>${esc(e instanceof ApiError && e.status === 503 ? "Modelo indisponível: " + e.message : e.message)}</span><button class="btn btn--sm" type="button" id="real-retry">Tentar de novo</button></div>`;
     $("#real-retry")?.addEventListener("click", () => run(false));
   } finally {
@@ -98,7 +108,8 @@ function renderTable() {
 }
 
 function drawChart() {
-  charts.realVsPredicted("chart-real", S.rows.length ? S.rows : S.data.rows, S.selected, (id) => select(Number(id), { fromChart: true }));
+  if (!S.rows.length) { charts.clear("chart-real", "Nenhuma casa com esses filtros."); return; }
+  charts.realVsPredicted("chart-real", S.rows, S.selected, (id) => select(Number(id), { fromChart: true }));
 }
 
 /** Teclado na tabela: um único ponto de Tab; setas movem, Enter/Espaço seleciona. */

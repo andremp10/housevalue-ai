@@ -1,7 +1,7 @@
-import { api, ApiError } from "./api.js";
-import * as charts from "./charts.js";
-import { controlFor } from "./components.js";
-import { $, algoName, errorStatus, esc, fmtField, nf, reduceMotion, saleText, signedPct, signedUsd, toast, usd } from "./util.js";
+import { api, ApiError } from "./api.js?v=20261130";
+import * as charts from "./charts.js?v=20261130";
+import { controlFor } from "./components.js?v=20261130";
+import { $, algoName, errorStatus, esc, fmtField, nf, reduceMotion, saleText, signedPct, signedUsd, toast, usd } from "./util.js?v=20261130";
 
 const GROUP_ORDER = ["Localização", "Áreas", "Qualidade", "Idade", "Cômodos"];
 const GROUP_TITLE = { Localização: "Localização", Áreas: "Tamanho", Qualidade: "Qualidade e acabamento", Idade: "Idade", Cômodos: "Cômodos e itens" };
@@ -10,8 +10,9 @@ const COMPARE_ROWS = ["neighborhood", "gr_liv_area_m2", "total_bsmt_m2", "lot_ar
 const S = {
   form: null, fields: [], byApi: {}, controls: {}, values: {},
   origin: { type: "typical" }, reference: {}, mine: null, pinned: null, live: true,
-  last: null, shown: 0, similar: [], hooks: {},
+  last: null, lastValues: null, shown: 0, similar: [], hooks: {},
   predictCtl: null, sensCtl: null, cmpCtl: null, decCtl: null,
+  baselineCtl: null,
   predictTimer: 0, sensTimer: 0, cmpTimer: 0,
   samples: null, sampleIdx: -1, priceHist: null, sensField: "gr_liv_area_m2", lastCompare: null,
 };
@@ -47,10 +48,21 @@ function buildForm() {
   for (const f of S.fields) (groups[f.group] ||= []).push(f);
   const root = $("#form-groups");
   root.innerHTML = "";
-  for (const g of GROUP_ORDER.filter((x) => groups[x])) {
+  const nav = $("#group-nav");
+  nav.replaceChildren();
+  for (const [index, g] of GROUP_ORDER.filter((x) => groups[x]).entries()) {
     const sec = document.createElement("section");
     sec.className = "group";
-    sec.innerHTML = `<h3 class="group__title">${GROUP_TITLE[g] || g}</h3><div class="fields"></div>`;
+    sec.innerHTML = `<h3 class="group__title"><span>${String(index + 1).padStart(2, "0")}</span>${GROUP_TITLE[g] || g}</h3><div class="fields"></div>`;
+    const jump = document.createElement("button");
+    jump.type = "button";
+    jump.textContent = GROUP_TITLE[g] || g;
+    jump.addEventListener("click", () => {
+      sec.scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
+      sec.querySelector("h3").focus({ preventScroll: true });
+    });
+    sec.querySelector("h3").tabIndex = -1;
+    nav.appendChild(jump);
     const box = sec.querySelector(".fields");
     for (const f of [...groups[g]].sort((a, b) => wideRank(a) - wideRank(b))) {
       const c = controlFor(f, onFieldChange, { neighborhoodStats: S.form.neighborhoods?.stats });
@@ -64,15 +76,30 @@ function buildForm() {
   if (remod) {
     const lab = document.createElement("label");
     lab.className = "check";
-    lab.innerHTML = `<input type="checkbox" id="never-remod"> Nunca reformado (usa o ano de construção)`;
+    lab.innerHTML = `<input type="checkbox" id="never-remod" aria-describedby="remod-limit"> Nunca reformado (usa o ano de construção)`;
     remod.el.querySelector(".field__help").after(lab);
+    const note = document.createElement("p");
+    note.className = "fine";
+    note.id = "remod-limit";
+    note.hidden = true;
+    lab.after(note);
     lab.querySelector("input").addEventListener("change", (e) => {
       remod.disable(e.target.checked);
       if (e.target.checked) onFieldChange("year_remod_add", S.values.year_built);
     });
   }
   $("#predict-form").addEventListener("submit", (e) => { e.preventDefault(); refresh(0); });
+  $("#predict-form").addEventListener("field-validity", () => {
+    if (hasErrors()) {
+      clearTimeout(S.predictTimer); clearTimeout(S.sensTimer); clearTimeout(S.cmpTimer);
+      S.predictCtl?.abort(); S.sensCtl?.abort(); S.cmpCtl?.abort();
+      $("#result").classList.add("is-stale");
+      $("#result").classList.remove("is-loading");
+      $("#submit-btn").disabled = false;
+    } else if (S.live && S.last) refresh(170);
+  });
 }
+const hasErrors = () => Boolean($("#predict-form .has-error"));
 const wideRank = (f) => (f.api_name === "neighborhood" ? 0 : f.unit === "nota 1–10" ? 1 : f.type !== "category" && f.max - f.min > 12 ? 2 : 3);
 
 function typicalValues() {
@@ -89,13 +116,31 @@ function applyValues(values, origin, reference = values) {
   for (const [k, c] of Object.entries(S.controls)) { c.set(values[k]); c.setChanged(S.values[k] !== S.reference[k]); }
   const never = $("#never-remod");
   if (never) { never.checked = values.year_remod_add === values.year_built; S.controls.year_remod_add.disable(never.checked); }
+  updateRemodLimit();
   renderOrigin();
+}
+
+function updateRemodLimit() {
+  const never = $("#never-remod"), note = $("#remod-limit");
+  if (!never) return;
+  const min = S.byApi.year_remod_add.min;
+  const unsupported = S.values.year_built < min;
+  never.disabled = unsupported;
+  note.hidden = !unsupported;
+  note.textContent = unsupported ? `A base aceita ano de reforma a partir de ${min}. Não é possível representar com precisão um imóvel anterior a ${min} sem reforma; informe um ano disponível e interprete a estimativa com cautela.` : "";
+  if (unsupported && never.checked) {
+    never.checked = false;
+    S.controls.year_remod_add.disable(false);
+    S.values.year_remod_add = min;
+    S.controls.year_remod_add.set(min);
+  }
 }
 
 function onFieldChange(apiName, value) {
   S.values[apiName] = value;
   if (apiName === "year_built") {
     const never = $("#never-remod");
+    updateRemodLimit();
     if (never?.checked || S.values.year_remod_add < value) {
       if (!never?.checked) toast("Ano da reforma ajustado para o ano de construção.");
       S.values.year_remod_add = value;
@@ -104,6 +149,7 @@ function onFieldChange(apiName, value) {
   }
   if (apiName === "year_remod_add" && value < S.values.year_built) {
     S.controls.year_remod_add.setError("A reforma não pode ser anterior à construção.");
+    $("#result").classList.add("is-stale");
     return;
   }
   for (const [k, c] of Object.entries(S.controls)) c.setChanged(S.values[k] !== S.reference[k]);
@@ -136,6 +182,7 @@ function renderOrigin() {
 // ------------------------------------------------------------------ previsão
 /** Recalcula a estimativa, a curva de sensibilidade e a comparação de algoritmos. */
 function refresh(delay) {
+  if (hasErrors()) { $("#result").classList.add("is-stale"); return; }
   schedulePredict(delay);
   scheduleSens(delay ? delay + 250 : 0);
   scheduleCompare(delay ? delay + 120 : 0);
@@ -153,11 +200,12 @@ async function predict() {
   result.classList.add("is-loading");
   btn.disabled = true; btn.classList.add("is-loading");
   const t0 = performance.now();
+  const submitted = { ...S.values };
   try {
-    const r = await api.predict({ ...S.values }, ctl.signal);
-    if (ctl.signal.aborted) return;
+    const r = await api.predict(submitted, ctl.signal);
+    if (ctl.signal.aborted || hasErrors()) return;
     S.last = r;
-    for (const c of Object.values(S.controls)) c.setError("");
+    S.lastValues = submitted;
     $("#result-error").hidden = true;
     result.classList.remove("is-stale");
     tweenTo(r.predicted_sale_price);
@@ -398,7 +446,10 @@ function renderScenario() {
   if (!S.pinned) {
     btn.querySelector("span").textContent = "Fixar como A";
     btn.classList.remove("is-on");
-    body.innerHTML = `<p class="fine">Fixe a casa atual como cenário A, mude o que quiser e veja quanto cada mudança altera a estimativa.</p>`;
+    body.innerHTML = `<p class="fine">Compare esta casa com um imóvel típico ou fixe seu próprio cenário A e altere os campos. Os efeitos são simulações do modelo, não causas nem parcelas do preço.</p>
+      <button class="btn btn--sm" type="button" id="btn-compare-typical">Comparar com imóvel típico</button>
+      <p class="fine" id="baseline-status" role="status"></p>`;
+    $("#btn-compare-typical").addEventListener("click", compareWithTypical);
     return;
   }
   btn.querySelector("span").textContent = "Desafixar A";
@@ -413,17 +464,47 @@ function renderScenario() {
       <table id="decomp-table">
         <thead><tr><th>Mudança</th><th>Efeito sozinho</th></tr></thead>
         <tbody>${diff.map((f) => `<tr><td>${esc(f.label)}: ${esc(fmtField(f, S.pinned.values[f.api_name]))} → ${esc(fmtField(f, S.values[f.api_name]))}</td><td data-col="${f.name}">…</td></tr>`).join("")}
-        <tr><td>Interação entre as mudanças</td><td id="decomp-inter">…</td></tr>
+        <tr><td id="decomp-label">Restante</td><td id="decomp-inter">…</td></tr>
         <tr class="total"><td>Total (A → atual)</td><td>${signedUsd(d)}</td></tr></tbody>
       </table>
       <p class="fine scen__note" id="decomp-method">Cada efeito é a estimativa de A trocando só aquela característica. A interação é o que sobra, porque o modelo combina as características.</p>
       <div class="detail__actions"><button class="btn btn--sm btn--ghost" type="button" id="btn-restore">Voltar para A</button></div>`;
     decompose();
   }
+  body.insertAdjacentHTML("afterbegin", `<p class="fine">Referência A: ${S.pinned.isTypical ? "imóvel típico da base" : "cenário fixado por você"}.</p>`);
   $("#btn-restore").addEventListener("click", () => {
     applyValues(S.pinned.values, S.pinned.origin, S.pinned.reference);
     refresh(0);
   });
+}
+
+async function compareWithTypical() {
+  S.baselineCtl?.abort();
+  const ctl = (S.baselineCtl = new AbortController());
+  const btn = $("#btn-compare-typical"), status = $("#baseline-status");
+  if (hasErrors() || !S.lastValues || JSON.stringify(S.lastValues) !== JSON.stringify(S.values)) {
+    status.textContent = "Antes de comparar, atualize a estimativa para os dados informados.";
+    return;
+  }
+  const current = JSON.stringify(S.values);
+  const values = typicalValues();
+  btn.disabled = true;
+  status.textContent = "Calculando a referência…";
+  try {
+    const result = await api.predict(values, ctl.signal);
+    if (ctl.signal.aborted || S.pinned) return;
+    if (JSON.stringify(S.values) !== current) {
+      if (status.isConnected) status.textContent = "Os dados mudaram; atualize a estimativa antes de comparar.";
+      return;
+    }
+    S.pinned = { values, price: result.predicted_sale_price, origin: { type: "typical" }, reference: { ...values }, isTypical: true };
+    renderScenario();
+    renderCompare();
+  } catch (e) {
+    if (e.name !== "AbortError" && status.isConnected) status.textContent = `Não foi possível calcular a referência: ${e.message}`;
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
 }
 
 async function decompose() {
@@ -436,7 +517,9 @@ async function decompose() {
       const td = $(`#decomp-table [data-col="${e.column}"]`);
       if (td) td.textContent = e.effect === null ? "n/d" : signedUsd(e.effect);
     }
-    $("#decomp-inter").textContent = signedUsd(r.interaction);
+    $("#decomp-label").textContent = r.interaction === null ? "Restante não atribuído" : "Interação entre as mudanças";
+    $("#decomp-inter").textContent = signedUsd(r.remainder);
+    $("#decomp-method").textContent = r.method;
     charts.waterfall("chart-waterfall", r);
   } catch (e) {
     if (e.name !== "AbortError" && $("#decomp-method")) $("#decomp-method").textContent = `Não foi possível separar os efeitos: ${e.message}`;
@@ -481,8 +564,10 @@ function bindToolbar() {
   $("#btn-typical").addEventListener("click", () => { S.mine = null; applyValues(typicalValues(), { type: "typical" }); refresh(0); });
   $("#btn-sample").addEventListener("click", () => loadRandomSample());
   $("#btn-pin").addEventListener("click", () => {
+    S.baselineCtl?.abort();
     if (S.pinned) S.pinned = null;
-    else if (S.last) S.pinned = { values: { ...S.values }, price: S.last.predicted_sale_price, origin: { ...S.origin }, reference: { ...S.reference } };
+    else if (S.last && !hasErrors() && JSON.stringify(S.lastValues) === JSON.stringify(S.values)) S.pinned = { values: { ...S.values }, price: S.last.predicted_sale_price, origin: { ...S.origin }, reference: { ...S.reference } };
+    else { toast("Atualize a estimativa antes de fixar o cenário."); return; }
     renderScenario();
     renderCompare();
   });

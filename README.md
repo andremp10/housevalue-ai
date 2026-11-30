@@ -7,7 +7,13 @@ Projeto acadêmico (TK0231 — Sistemas de Informação Gerencial, UFC) com meto
 
 **Sumário:** [Resultado](#resultado-holdout-de-292-imóveis-avaliação-única) · [Arquitetura](#arquitetura) · [Instalação](#instalação) · [Pipeline de ML](#pipeline-de-ml-offline-nesta-ordem) · [Executar](#executar-a-aplicação) · [Endpoints](#endpoints) · [Testes](#testes) · [Interface](#interface) · [Estrutura](#estrutura) · [Documentação](#documentação) · [Apresentação](#para-a-apresentação) · [Limitações](#limitações-conhecidas)
 
-## Resultado (holdout de 292 imóveis, avaliação única)
+Documentos da auditoria: [matriz de conformidade](docs/auditoria_conformidade.md), [base acadêmica](docs/base_academica.md) e [formulário INPI](docs/formulario_inpi.md).
+
+Complementos: [processos organizacionais](docs/processos_organizacionais.md), [base de conhecimento](docs/base_conhecimento.md) e [plano de testes](docs/plano_testes_academico.md). O cenário organizacional é fictício e não representa uma validação em campo.
+
+Os arquivos `.joblib` devem vir de fonte confiável: desserializá-los pode executar código. A comparação com um hash armazenado junto ao modelo detecta divergências, mas não autentica a origem se ambos forem substituídos.
+
+## Resultado (holdout de 292 imóveis)
 
 | Modelo | RMSLE | MAE | RMSE | R² |
 |---|---|---|---|---|
@@ -15,7 +21,7 @@ Projeto acadêmico (TK0231 — Sistemas de Informação Gerencial, UFC) com meto
 | v1 · HistGradientBoosting (one-hot) + log1p(y), 14 variáveis | 0,1390 | US$ 16.668 | US$ 28.228 | 0,896 |
 | Baseline — mediana | 0,4323 | US$ 59.568 | US$ 88.667 | −0,025 |
 
-Os números vêm de `artifacts/metrics/holdout_evaluation.json` (v2) e `artifacts/history/v1/` (v1). Na validação cruzada, o modelo v2 ficou em **empate técnico** com a variante sem restrições monotônicas (venceu 16 de 20 partições, mas a vantagem média de 0,0008 é menor que a variação entre partições, de 0,0020). O holdout já tinha sido consultado na v1; a v2 escolheu o modelo só pela validação cruzada. A análise completa está em [`docs/model_evaluation.md`](docs/model_evaluation.md). Se você retreinar o modelo, esta tabela precisa ser atualizada à mão; os documentos em `docs/` são regenerados por `python -m ml.build_docs`.
+Os números vêm de `artifacts/metrics/holdout_evaluation.json` (v2) e `artifacts/history/v1/` (v1). A comparação entre variantes em 20 partições é exploratória: a diferença média de 0,0008 frente ao desvio de 0,0020 não prova equivalência estatística. O holdout já tinha sido consultado na v1; a v2 escolheu o modelo pela validação cruzada. A triagem das variáveis antecedeu a validação cruzada e pode torná-la otimista. A análise completa está em [`docs/model_evaluation.md`](docs/model_evaluation.md). Se você retreinar o modelo, esta tabela precisa ser atualizada à mão; os documentos em `docs/` são regenerados por `python -m ml.build_docs`.
 
 ## Arquitetura
 
@@ -50,7 +56,8 @@ O treino é **offline**: a API só carrega o pipeline salvo (pré-processamento 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements-train.txt   # (só rodar a API: requirements.txt)
+pip install -r requirements-train.txt   # inclui servidor local, testes e treinamento
+# Para servir localmente sem dependências de treino: pip install -r requirements.txt "uvicorn[standard]>=0.30"
 ```
 
 ## Pipeline de ML (offline, nesta ordem)
@@ -59,7 +66,7 @@ pip install -r requirements-train.txt   # (só rodar a API: requirements.txt)
 python -m ml.inspect_data          # Fase 1: localiza o ZIP, extrai data/raw/, gera docs/data_audit.md e artifacts/data_profile.json
 python -m ml.exploratory_analysis  # Fase 2: figuras da EDA e triagem das variáveis do formulário (só partição de desenvolvimento)
 python -m ml.train                 # Fase 3: CV de 9 configurações × 2 conjuntos de atributos, seleção e salvamento (~13 min)
-python -m ml.evaluate              # Fase 3: avaliação única no holdout, diagnóstico, importâncias, submission.csv
+python -m ml.evaluate              # Fase 3: avaliação no holdout já consultado na v1, diagnóstico e importâncias
 python -m ml.app_assets            # Dados da interface: distribuições, imóveis reais do holdout e faixa típica de erro (sem retreino)
 python -m ml.model_analysis        # Curva de aprendizado, teste de empate (RepeatedKFold) e erro por segmento
 python -m ml.figures               # (opcional) redesenha as figuras eval_*.png a partir dos artefatos, sem retreinar
@@ -95,7 +102,7 @@ O Plotly.js 2.35.2 vem incluído em `frontend/assets/vendor/`, então a demonstr
 | POST | `/api/predict/sensitivity` | Curva de sensibilidade (ICE): previsões do modelo variando uma variável e mantendo as demais, só dentro da faixa de treino |
 | GET | `/api/samples` | Imóveis reais do holdout (14 variáveis, preço real e previsão do modelo salvo) |
 | POST | `/api/predict/compare` | Previsão de cada algoritmo candidato para o mesmo imóvel (com o MAE de holdout de cada um, informativo) |
-| POST | `/api/predict/decompose` | Efeito isolado de cada característica alterada entre o cenário A e o atual, mais a interação |
+| POST | `/api/predict/decompose` | Efeitos isolados e `remainder`; `interaction` é `null` se algum efeito isolado não puder ser calculado |
 | GET | `/api/analytics/model-analysis` | Curva de aprendizado, teste de empate e erro por faixa de preço, condição de venda e bairro |
 | GET | `/api/analytics/overview` | Indicadores da base e do modelo |
 | GET | `/api/analytics/model-comparison` | Comparação dos modelos (CV e holdout) |
@@ -116,7 +123,7 @@ Resposta (resumida): `"predicted_sale_price": 143567.49, "range": {"low": 125341
 ## Testes
 
 ```powershell
-pytest                                   # dados, pré-processamento, modelo e API (46 testes)
+pytest                                   # dados, pré-processamento, modelo e API
 pip install -r requirements-dev.txt      # opcional: Playwright, para o teste no navegador
 uvicorn backend.main:app --port 8000     # em outro terminal
 python tests/e2e_ui.py                   # navega na interface com o Microsoft Edge instalado e salva capturas
@@ -124,9 +131,9 @@ python tests/e2e_ui.py                   # navega na interface com o Microsoft E
 
 ## Interface
 
-Três abas. Em todo o sistema, **laranja = Real (preço pelo qual a casa foi vendida)** e **azul = Modelo (estimativa)**; verde, âmbar e vermelho indicam só a situação do erro: perto do real (até 10%), erro moderado (10% a 20%) e erro grande (mais de 20%). Áreas em m².
+A página **Início** apresenta a jornada e dá acesso às três etapas. Em todo o sistema, **laranja = Real (preço pelo qual a casa foi vendida)** e **azul = Modelo (estimativa)**; verde, âmbar e vermelho indicam só a situação do erro: perto do real (até 10%), erro moderado (10% a 20%) e erro grande (mais de 20%). Áreas em m².
 
-1. **Simular um imóvel** (abre aqui): formulário ao vivo (sliders com a distribuição dos dados de treino, nota de 1 a 10, botões de − e +, busca de bairros), estimativa com a **faixa típica de erro** e as casas vendidas mais parecidas em **Real | Modelo | Erro**. Logo abaixo, a tabela **Sua casa × casas reais vendidas**, com as características lado a lado e, para cada casa, preço real, estimativa e diferença. Abrir uma casa vendida guarda a casa que você montou ("Voltar para a casa que você montou"). Em "Explorar o modelo": como o preço reage a cada característica, algoritmos lado a lado e comparação de cenários.
+1. **Simular um imóvel**: formulário ao vivo (sliders com a distribuição dos dados de treino, nota de 1 a 10, botões de − e +, busca de bairros), estimativa com a **faixa típica de erro** e as casas vendidas mais parecidas em **Real | Modelo | Erro**. Logo abaixo, a tabela **Sua casa × casas reais vendidas**, com as características lado a lado e, para cada casa, preço real, estimativa e diferença. Abrir uma casa vendida guarda a casa que você montou ("Voltar para a casa que você montou"). Em "Explorar o modelo": como o preço reage a cada característica, algoritmos lado a lado e comparação de cenários.
 2. **Imóveis reais**: o modelo calcula o preço das 292 casas vendidas que nunca viu. Mostra os indicadores, o gráfico real × modelo, a tabela de todas as casas e, fixo ao lado, o detalhe da casa selecionada com **Real | diferença | Modelo**.
 3. **Como o modelo funciona**: explicação em 5 passos, o que mais pesa no preço, onde o modelo erra e o erro de cada algoritmo; os detalhes técnicos ficam num painel recolhível.
 
@@ -157,7 +164,7 @@ tests/         pytest e teste E2E da interface
 ## Para a apresentação
 
 1. Subir o servidor: `.venv\Scripts\python -m uvicorn backend.main:app --port 8000` e abrir http://localhost:8000/.
-2. Ler o guia completo [`docs/HouseValue_Guia_da_Apresentacao.pdf`](docs/HouseValue_Guia_da_Apresentacao.pdf) (projeto explicado, fala de cada slide e perguntas prováveis) e seguir o roteiro em [`docs/presentation.md`](docs/presentation.md): 15 slides em ordem de história (problema e hipóteses → 5 etapas do CRISP-DM → sistema → resposta), ≈9 min de fala + ≈2,5 min de demo ao vivo. Deck (claude.ai, privado até ser compartilhado): https://claude.ai/artifact/JPueWzcQrYvz5YYtjkfdvW, com a mesma numeração e a fala de cada slide nas notas do apresentador.
+2. Ler o guia completo [`docs/HouseValue_Guia_da_Apresentacao.pdf`](docs/HouseValue_Guia_da_Apresentacao.pdf) (projeto explicado, fala de cada slide e perguntas prováveis) e seguir o roteiro em [`docs/presentation.md`](docs/presentation.md): 16 slides seguindo o CRISP-DM (negócio → origem e qualidade dos dados → seleção e pipeline → protocolo, 9 candidatos, o Gradient Boosting e por que confiar nele → prova final → sistema → resposta), ≈8,5 min de fala + ≈2,5 min de demo ao vivo. Deck (claude.ai, privado até ser compartilhado): https://claude.ai/artifact/JPueWzcQrYvz5YYtjkfdvW, com a mesma numeração e a fala de cada slide nas notas do apresentador.
 3. Figuras prontas para slides ou relatório: `artifacts/figures/` (mesma convenção de cores da interface).
 
 ## Limitações conhecidas

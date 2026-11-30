@@ -189,7 +189,9 @@ Semente 42 em partição, folds e modelos; versões: Python {lv['python']}, scik
 - **Referência full:** `{fs['full']['selected']}`.
 - Reajustado na partição de desenvolvimento inteira ({split['n_dev']} imóveis). O artefato avaliado abaixo é o mesmo arquivo carregado pela API (SHA-256 `{hold['evaluated_artifacts']['app']['sha256']}`).
 
-## 5. Holdout ({hold['holdout']['n']} imóveis, avaliação única)
+## 5. Holdout ({hold['holdout']['n']} imóveis)
+
+O holdout já havia sido consultado na v1 e não é avaliação inédita do projeto. A triagem das variáveis antecedeu a CV e pode torná-la otimista.
 
 {holdout_tbl}
 
@@ -264,7 +266,8 @@ Demonstração acadêmica (TK0231/UFC) de um fluxo completo de Machine Learning:
 ## População representada
 {n_train} vendas residenciais em Ames, Iowa (EUA), entre 2006 e 2010 (Kaggle — House Prices: Advanced Regression Techniques). Faixa de preços observada: {usd(t['min'])} a {usd(t['max'])} (mediana {usd(t['50%'])}).
 
-## Métricas (holdout de {hold['holdout']['n']} imóveis, avaliação única)
+## Métricas (holdout de {hold['holdout']['n']} imóveis)
+O holdout não treinou o modelo atual, mas já havia sido consultado na v1; não é avaliação totalmente inédita do projeto. A triagem das variáveis ocorreu antes da validação cruzada e pode torná-la otimista.
 | Métrica | Modelo | Baseline (mediana) |
 |---|---|---|
 | RMSLE (primária) | {n(M['rmsle'])} | {n(B['rmsle'])} |
@@ -398,115 +401,144 @@ Validação cruzada (5 folds, desenvolvimento): RMSLE {n(meta['cv_metrics']['rms
         cover_txt = (f"Casa real da prova (Id {cover_id}, bairro Gilbert, 149 m², 3 quartos, construída em 1997, vendida em 2008): "
                      f"vendida por {usd(ch['SalePrice'])}; o modelo estimou {usd(ch['pred_app'])} ({n(100 * (ch['pred_app'] - ch['SalePrice']) / ch['SalePrice'], 1)}%).")
     hp_txt = ", ".join(f"{k} = {v}" for k, v in hp.items())
-    (D / "presentation.md").write_text(f"""# Roteiro de fala — HouseValue AI (≈8 min de fala + demo ao vivo)
+    from ml.preprocessing import MONOTONIC_INCREASING
+    cand_names = {
+        C_D: ("Chute (mediana)", "sempre o preço do meio"),
+        C_R: ("Regressão linear (Ridge)", "uma \"reta\" sobre o preço"),
+        C_RL: ("Ridge + log", "aprende o preço em log"),
+        "RandomForestRegressor": ("Random Forest", "árvores lado a lado"),
+        C_RF: ("Random Forest + log", "idem, preço em log"),
+        "HistGradientBoostingRegressor": ("Gradient Boosting", "árvores em fila"),
+        C_GB: ("Gradient Boosting + log", "idem, preço em log"),
+        C_GBN: ("GB + log + categorias nativas", "lê o bairro direto"),
+        C_GBM: ("GB + log + nativo + monotônico", "+ regras de bom senso"),
+    }
+    cand_rows = "\n".join(
+        f"| {i} | {'**' if r['config'] == C_GBM else ''}{cand_names.get(r['config'], (r['config'], ''))[0]}{'**' if r['config'] == C_GBM else ''} | {cand_names.get(r['config'], ('', ''))[1]} | {usd(r['train_mae_mean'])} | {usd(r['cv_mae_mean'])} | {n(r['cv_rmsle_mean'])} |"
+        for i, r in enumerate(fs["app"]["results"], 1))
+    best_full = min(fs["full"]["results"], key=lambda r: r["cv_rmsle_mean"])
+    why14 = (f"o mesmo modelo treinado com as {len(fs['full']['features'])} errou {usd(best_full['cv_mae_mean'])} em média nos simulados "
+             f"(RMSLE {n(best_full['cv_rmsle_mean'])}), contra {usd(cvr[C_GBM]['cv_mae_mean'])} (RMSLE {n(cvr[C_GBM]['cv_rmsle_mean'])}) com as 14: "
+             f"só {usd(cvr[C_GBM]["cv_mae_mean"] - best_full["cv_mae_mean"])} a mais, com um formulário que qualquer pessoa preenche")
+    mono_labels = ", ".join(FIELD_META.get(c, {}).get("label", c) for c in MONOTONIC_INCREASING)
+    (D / "presentation.md").write_text(f"""# Roteiro de fala — HouseValue AI (≈7 min de fala + demo ao vivo)
 
 > Gerado por `python -m ml.build_docs` a partir dos artefatos: todos os números abaixo são os reais do projeto.
-> Acompanha o deck de slides (mesma numeração, 16 slides). A fala completa de cada slide também está nas notas do deck.
-> **Fio da história:** problema e hipóteses (1–3) → o caminho em 5 etapas, CRISP-DM (4) → dados, preparação, treino, prova (5–11) → o sistema (12–14) → resposta às hipóteses (15) → perguntas (16). A casa da capa volta na conclusão para fechar a história.
-> **Antes de começar:** `.venv\\Scripts\\python -m uvicorn backend.main:app --port 8000` e abrir `http://localhost:8000/` (abre na aba **Simular um imóvel**).
-> **Plano B:** se o servidor não subir, o slide 13 e a tabela do slide 14 são capturas reais do sistema.
+> Acompanha o deck de slides (mesma numeração, **16 slides**). A fala completa de cada slide também está nas notas do deck.
+> **Fio da história (CRISP-DM):** negócio, pergunta, critérios de sucesso e hipóteses (1–2) → dados: origem e qualidade (3–4) → preparação: seleção e pipeline (5–6) → modelagem: protocolo, 9 candidatos, o vencedor e por que confiar nele (7–10) → avaliação: prova final, erros, o que aprendeu (11–13) → sistema e demo (14–15) → resposta às hipóteses (16). O número no topo de cada slide é a fase do CRISP-DM.
+> **Regra de escrita:** cada número aparece uma vez, no slide onde nasce; a fala lê e comenta o slide, sem acrescentar números.
+> **Antes de começar:** `.venv\\Scripts\\python -m uvicorn backend.main:app --port 8000` e abrir `http://localhost:8000/` (abre na página **Início**).
+> **Plano B:** se o servidor não subir, o slide 14 e a tabela do slide 15 são capturas reais do sistema.
 > Cores no sistema e nos gráficos: **laranja = preço real da venda**, **azul = estimativa do modelo**; verde / âmbar / vermelho = erro até 10% / 10–20% / mais de 20%.
 
-## Parte 1 · O problema (CRISP-DM: entendimento do negócio)
+## Parte 1 · O problema (CRISP-DM 1: entendimento do negócio)
 
-### 1. Capa: "Quanto vale esta casa?" (≈25 s)
+### 1. Capa: "Quanto vale esta casa?" (≈35 s)
 - {cover_txt}
-- "Hoje vamos mostrar como chegamos nisso e como provamos o quanto ele acerta, inclusive quando erra." Apresentar a convenção laranja/azul.
+- "Hoje vamos mostrar como treinamos esse modelo e como provamos o quanto ele acerta." Apresentar a convenção laranja/azul.
 
-### 2. Imagine que você vai vender sua casa (≈30 s)
-- Você sabe a área, os quartos, o ano, o acabamento, o bairro. Não sabe **quanto pedir**.
-- Hoje: palpite, vizinhos ou avaliação paga. Um corretor compara com **vendas parecidas**: é isso que vamos ensinar o computador a fazer.
+### 2. Entendimento do negócio (≈35 s)
+- **Contexto:** quem vende ou compra sabe tudo do imóvel, menos quanto ele vale; o preço sai de comparações manuais com vendas parecidas (corretores, avaliadores).
+- **Pergunta de pesquisa:** em que medida características físicas, estruturais e de localização permitem estimar o preço histórico de venda?
+- **Tradução para ML:** entrada = características → modelo que aprende com vendas de preço conhecido (**supervisionado**) → saída = preço em US$ (**regressão**).
+- **Critérios de sucesso (definidos antes dos experimentos):** analítico, superar o baseline (mediana) em RMSLE e MAE nos simulados e na prova final; funcional, API e interface usando o mesmo pipeline salvo, com testes passando.
+- Hipóteses: **H1** as características explicam boa parte do preço; **H2** modelos não lineares (árvores) erram menos que um linear; **H3** algoritmos diferentes têm desempenhos diferentes nos mesmos dados; **H4** o modelo pode virar um sistema real, com o mesmo tratamento do treino.
 
-### 3. A nossa pergunta e as hipóteses (≈40 s)
-- **Dá para estimar o preço de uma casa só pelas características dela?**
-- Machine Learning: exemplos ({ibr(n_train)} vendas com preço real) → o computador aprende os padrões → casa nova recebe um preço. A resposta é um número: **regressão**.
-- Hipóteses: **H1** as características têm relação com o preço; **H2** modelos que aprendem curvas (árvores) erram menos que uma \"linha reta\" (regressão linear); **H3** algoritmos diferentes têm desempenhos diferentes nos mesmos dados; **H4** o modelo pode virar um sistema de uso real, com o mesmo tratamento do treino.
+## Parte 2 · Entendimento dos dados (CRISP-DM 2)
 
-## Parte 2 · Como construímos
+### 3. Origem e estrutura dos dados (≈35 s)
+- **Origem:** vendas residenciais de Ames, Iowa (EUA), 2006–2010, a partir dos registros do órgão de avaliação imobiliária da cidade; base compilada por Dean De Cock (2011) e publicada no Kaggle como **House Prices**, indicada pela disciplina.
+- **Coleta no projeto:** ZIP do Kaggle conferido por SHA-256; originais não alterados (`data/source_manifest.json`).
+- **Estrutura:** `train.csv` {ibr(n_train)} vendas × 81 colunas (Id, 79 preditores, `SalePrice`); `test.csv` {ibr(n_test)} sem preço (não serve para medir erro); `data_description.txt` com o dicionário. 79 preditores: 35 numéricos e 44 categóricos (contínuas, contagens, ordinais, nominais, temporais).
+- No slide: a casa da capa como uma linha da planilha (Id 434, Gilbert, 1.604 pés², qualidade 6, 1997, 3 quartos, piscina **NA**, cerca **NA**, preço 181.000).
 
-### 4. O caminho, em 5 etapas (≈30 s)
-CRISP-DM tem 6 fases: a 1ª (entendimento do negócio) é o problema; as outras viram as etapas 1 Conhecer os dados (entendimento dos dados) · 2 Preparar (preparação) · 3 Treinar e comparar (modelagem) · 4 Provar (avaliação) · 5 Virar sistema (implantação). Cada etapa deixa um resultado: 1.460 vendas · 14 informações · 9 candidatos · 292 casas nunca vistas · sistema com 3 abas. A barrinha no alto de cada slide mostra a etapa.
+### 4. O que a análise exploratória revelou (≈40 s)
+- **Alvo assimétrico:** média {usd(t['mean'])} > mediana {usd(t['50%'])}; assimetria 1,88, que cai para 0,12 em log1p. **Decisão:** aprender log1p(preço).
+- **Extremos:** 4 casas com mais de 4.000 pés² (≈372 m²), duas vendidas por 745–755 mil e duas por 160–185 mil (vendas `Partial`). **Mantidas** (vendas reais; removê-las tornaria a avaliação otimista).
+- **Ausências:** 19 colunas com "NA". Estruturais ("não possui", pelo dicionário): PoolQC 99,5%, MiscFeature 96,3%, Alley 93,8%, Fence 80,8%, FireplaceQu 47,3%, garagem 5,6%, porão ≈2,5%. Desconhecidas de fato: LotFrontage 17,7%, MasVnr 0,55%, Electrical 0,07%.
+- **Armadilha evitada:** a leitura padrão do pandas converteria o texto "None" em vazio (872 falsos ausentes em MasVnrType; o correto são 8).
 
-### 5. Etapa 1 · Os dados (≈35 s)
-- Base **House Prices** (Kaggle), indicada pela disciplina: **{ibr(n_train)} casas vendidas** com o preço real e **79 características** cada; mais {ibr(n_test)} casas sem preço (não entram na avaliação).
-- Metade das casas custa menos de {usd(t['50%'])}; os preços vão de {usd(t['min'])} a {usd(t['max'])}, com poucas casas muito caras (cauda longa). Por isso o modelo aprende o preço em escala log e converte de volta para dólares.
-- Limite: **Ames, Iowa (EUA), vendas de 2006 a 2010**. O método vale; os valores não servem para o Brasil de hoje.
+## Parte 3 · Preparação dos dados (CRISP-DM 3)
 
-### 6. Etapa 2 · Preparar: 14 informações (≈40 s)
-- Ninguém digita 79 informações: o formulário usa **14** que qualquer pessoa sabe responder: áreas (construída, porão, terreno, em m²), qualidade, conservação, cozinha, ar central, anos de construção e reforma, quartos, banheiros, garagem, lareiras e bairro. Repetidas saíram (ex.: vagas × área da garagem).
-- **Tratamento dos dados:** "NA" em várias colunas quer dizer "não tem" (ex.: "não tem piscina"), não "faltando". Corrigido pelo dicionário da base, sem inventar valores (detalhes em `docs/data_audit.md`).
-- **Sem "colar":** tudo decidido sem olhar as casas reservadas para o teste final.
+### 5. Seleção de variáveis: 14 das 79 (≈30 s)
+- **Triagem só na partição de desenvolvimento:** ρ de Spearman (numéricas) e √η² (categóricas) contra log1p(preço) (`artifacts/reports/eda_summary.json`).
+- **Critérios:** associação forte; sem redundância (GarageArea ≈ GarageCars, 1stFlrSF/TotRmsAbvGrd ≈ GrLivArea, ExterQual ≈ KitchenQual/OverallQual); a pessoa sabe informar (BsmtQual saiu por ser difícil de informar). BedroomAbvGr e OverallCond entram por expectativa do usuário, apesar de associação baixa.
+- **Por que só 14, se a base tem 79?** {why14}.
+- Dados da venda (SaleType, SaleCondition, MoSold, YrSold) descrevem a transação, não o imóvel: ficam no conjunto de 79, fora do formulário.
 
-### 7. Etapa 3 · Como um aluno antes da prova (≈55 s)
-1. **A prova fica lacrada:** {n_hold} casas (20%) separadas antes de tudo; o modelo só as vê no final, uma única vez.
-2. **Cinco simulados** (validação cruzada, KFold 5) nas {ibr(n_train - n_hold)} casas de estudo: cada parte vira teste uma vez; a nota é a média dos 5.
-3. **{n_algo} candidatos, mesmas regras:** chute (mediana), regressão linear (Ridge), Random Forest e Gradient Boosting, com variações; os ajustes de cada um (hiperparâmetros) testados por GridSearchCV nos mesmos simulados. Nota: **RMSLE** (erro relativo ao preço).
-4. **Ferramentas:** Python + scikit-learn; tratamento e modelo num único **pipeline**, o mesmo arquivo usado pela API.
+### 6. Pipeline de preparação (≈35 s)
+- Entrada: ficha da casa 434 (149 m², porão 86 m², terreno 1.007 m², acabamento 6, conservação 5, cozinha típica, ar central, 1997/1998, 3 quartos, 2 banheiros, 2 vagas, 1 lareira, Gilbert).
+- Passos: (1) NA estrutural → "None" por regra fixa; (2) ausência real → mediana (com indicador) ou moda; (3) categorias → one-hot (Ridge, RF) ou nativas (GB); (4) padronização só no Ridge; (5) alvo → log1p, previsão volta com expm1.
+- **Prevenção de vazamento:** holdout separado antes do treino; passos 2–4 ajustados dentro de cada fold. A triagem das 14 variáveis usou toda a partição de desenvolvimento antes da validação cruzada, o que pode tornar a CV otimista; o mesmo pipeline salvo é usado pela API.
 
-### 8. Etapa 3 · Por que o Gradient Boosting venceu (≈60 s)
-Quanto cada tipo de modelo errou, **em média, nos simulados** (melhor versão de cada tipo):
+## Parte 4 · Modelagem (CRISP-DM 4)
 
-| Modelo | Em palavras simples | Erro médio | Nota RMSLE |
-|---|---|---|---|
-| Chute | sempre o preço do meio | {_mae(C_D)} | {_cv(C_D)} |
-| Regressão linear | uma "linha reta" | {_mae(C_RL)} | {_cv(C_RL)} |
-| Random Forest | árvores lado a lado | {_mae(C_RF)} | {_cv(C_RF)} |
-| **Gradient Boosting** | árvores em fila | **{_mae(C_GBM)}** | **{_cv(C_GBM)}** |
+### 7. Treinar como quem estuda para uma prova (≈35 s)
+- No slide, três passos desenhados: guardar a prova (8 de cada 10 casas para estudo; **a casa 434 caiu na prova**), 5 simulados, escolher pela nota.
+1. **Holdout:** {n_hold} casas (20%) separadas do treinamento (semente 42); já foram consultadas na versão anterior e não são uma prova totalmente inédita do projeto.
+2. **Validação cruzada 5-fold** nas {ibr(n_train - n_hold)} casas de estudo: cada parte vira teste uma vez; a nota é a média.
+3. **GridSearchCV:** os ajustes (hiperparâmetros) de cada algoritmo testados nos mesmos simulados.
+4. **Critério: RMSLE** (erro em escala log, relativo ao preço); MAE em US$ para leitura.
 
-- O grande salto é sair do chute; entre os modelos de verdade a diferença é pequena, e isso é dito com honestidade.
-- **Como ele aprende:** avaliadores em fila; o 1º dá um palpite, o 2º corrige o erro do 1º, e assim por diante (500 pequenas correções; {hp_txt}).
-- **Por que venceu:** (1) menor erro entre os {n_algo} candidatos; (2) **decora menos**: a Random Forest erra {_mae(C_RF, "train_mae_mean")} nas casas que estudou e {_mae(C_RF)} nas novas; o vencedor, {_mae(C_GBM, "train_mae_mean")} → {_mae(C_GBM)}; (3) **bom senso**: mais área ou qualidade nunca baixam o preço (restrição monotônica).
-- **Para o professor:** {tie_line} (contra a versão sem as regras de bom senso).
+### 8. Quem errou menos em casas novas? (≈35 s)
+- No slide: duas barras por tipo de modelo (melhor versão de cada), erro nas casas estudadas × em casas novas. Tabela completa das {n_algo} versões:
 
-### 9. Etapa 4 · Provar: as {n_hold} casas nunca vistas (≈45 s)
+| # | Candidato | O que muda | Erro nas casas estudadas | Erro em casas novas (simulados) | RMSLE (critério) |
+|---|---|---|---|---|---|
+{cand_rows}
+
+- **O log ajuda** a regressão linear; **árvores ganham da reta** (H2); **a Random Forest decora** (erro baixo nas casas estudadas, alto nas novas). O vencedor tem o menor RMSLE e decora bem menos que a Random Forest.
+
+### 9. Como o vencedor chegou ao preço da casa 434 (≈40 s)
+- No slide, valores reais do modelo salvo (`staged_predict`) para a casa 434: ponto de partida US$ 167,8 mil → 1 árvore 168,2 → 10 árvores 170,5 → 50 árvores 179,2 → 100 árvores 183,6 → 500 árvores **184,2 mil** (real: 181,0 mil).
+- **Como aprende:** a 1ª árvore dá um palpite; cada árvore seguinte corrige um pouco o erro que sobrou; o preço final é a soma das correções.
+- **Configuração escolhida** ({hp_txt}; max_iter = 500): taxa 0,03 = passos pequenos; 15 folhas = árvores simples; categorias nativas (bairro, cozinha, ar central); **restrições monotônicas** em {mono_labels}: só podem subir o preço.
+
+### 10. Por que confiamos na versão escolhida (≈40 s)
+- **Regras de bom senso (restrições monotônicas):** com todo o resto igual, mais {mono_labels} nunca baixam o preço. No slide, a casa 434 no modelo salvo mudando só a área construída: 100 m² → US$ 150.906 · 120 → 163.446 · 149 → 184.160 · 175 → 189.649 · 200 → 202.740 · 250 → 231.083 (só sobe).
+- **Quartos ficaram sem regra, de propósito:** com a mesma área, mais quartos = cômodos menores. O modelo aprendeu isso sozinho: 1 quarto → US$ 195.384 · 3 → 184.160 · 5 → 175.643.
+- **Resultados próximos:** o 2º colocado é o mesmo Gradient Boosting sem as restrições. {tie_line} Vantagem média {n(tie['diff_mean'], 4) if tie else '—'}; variação entre rodadas {n(tie['diff_std'], 4) if tie else '—'}. As restrições limitam a direção de algumas respostas, mas não garantem previsões corretas.
+
+## Parte 5 · Avaliação (CRISP-DM 5)
+
+### 11. Na prova final, o modelo se manteve (≈35 s)
+- No slide: grade de 100 quadrados (de cada 100 casas da prova: 70 até 10%, 19 de 10–20%, 11 acima de 20%).
 - **{within10}%** das casas com erro de até 10% ("7 em cada 10"); {within20}% com até 20%.
-- **Erro típico: {n(res['median_ape_pct'], 1)}%** (metade das casas erra menos que isso).
-- **Erro médio: {usd(M['mae'])}**, contra {usd(B['mae'])} do chute (≈{n(B['mae'] / M['mae'], 1)}× menor).
-- **R² = {n(M['r2'], 2)}**: explica cerca de {n(100 * M['r2'], 0)}% das diferenças de preço. RMSLE {n(M['rmsle'])}{v1_txt}, perto da validação cruzada: os simulados não foram otimistas.
-- Ler o gráfico: cada ponto é uma casa; na linha tracejada o modelo acertaria em cheio.
+- **Erro mediano: {n(res['median_ape_pct'], 1)}%**; **MAE {usd(M['mae'])}**, contra {usd(B['mae'])} do chute; **R² = {n(M['r2'], 2)}**.
+- **Tabela do slide** (simulados · prova · chute): RMSLE 0,132 · {n(M['rmsle'])} · {n(B['rmsle'])}; MAE 16,7 mil · {usd(M['mae'])} · {usd(B['mae'])}; RMSE 26,3 mil · {usd(M['rmse'])} · {usd(B['rmse'])}; R² 0,88 · {n(M['r2'], 2)} · {n(B['r2'], 2)}.
+- **Sem otimismo** (prova ≈ simulados) e **critério de sucesso atingido** (supera o baseline em todas as métricas).
+- **Cautela:** a prova tem {n_hold} casas; entre os 5 simulados o RMSLE teve desvio-padrão ≈ 0,007, então diferenças dessa ordem não devem ser lidas como reais.
 
-### 10. Etapa 4 · Onde ele erra, e por quê (≈45 s)
-1. **Nos extremos, puxa para o meio:** {bias_txt}. Por quê: há poucas casas muito baratas ou muito caras para aprender; na dúvida, fica perto do "normal".
-2. **Vendas fora do normal:** casa **Id {top_err['Id']}**, vendida ainda em construção (`{top_err['SaleCondition']}`) por {usd(top_err['SalePrice'])}; o modelo estimou {usd(top_err['pred_app'])} (+{n(top_err['pct_error_app'], 0)}%). Por quê: o modelo sabe como a casa é, não como a venda aconteceu.
-3. **Por isso, uma faixa e não só um número:** −{band_lo}% a +{band_hi}%; nas casas da prova o preço real caiu dentro dela em **{band_cov}** (meta: 80%).
+### 12. Onde ele erra (≈30 s)
+1. **Nos extremos, puxa para o meio:** {bias_txt}.
+2. **Vendas fora do normal:** casa **Id {top_err['Id']}**, vendida ainda em construção (`{top_err['SaleCondition']}`) por {usd(top_err['SalePrice'])}; o modelo estimou {usd(top_err['pred_app'])} (+{n(top_err['pct_error_app'], 0)}%).
+3. **Por isso, uma faixa:** −{band_lo}% a +{band_hi}%; nas casas da prova o preço real caiu dentro dela em **{band_cov}** (meta: 80%).
 
-### 11. Etapa 4 · Sem a área, o erro mais que dobra (≈40 s)
-- O teste: **esconder uma informação de cada vez** (embaralhar a coluna entre as casas da prova) e medir o erro típico de novo. Quanto mais o erro sobe, mais o modelo depende dela.
+### 13. O que o modelo aprendeu (≈30 s)
+- **Importância por permutação:** embaralhar uma informação de cada vez entre as casas da prova e medir o erro mediano de novo.
 {plain_lines}
-- Por que faz sentido: área = tamanho da casa; qualidade = custo de construção; bairro = localização{nb_txt}. Quartos quase não mudam nada: a área já diz o tamanho.
-- Isso mostra **do que o modelo depende**, não causa. Números de `python -m ml.importance_plain` (`artifacts/metrics/importance_plain.json`).
+- Bairro: a mesma casa típica muda de preço só pela localização{nb_txt}. Quartos quase não mudam nada: a área já diz o tamanho. Mostra **dependência, não causa**.
 
-## Parte 3 · O sistema (CRISP-DM: implantação)
+## Parte 6 · Implantação (CRISP-DM 6)
 
-### 12. Etapa 5 · Como as peças se conectam (≈45 s)
-- **Feito uma vez, no desenvolvimento:** CSV do Kaggle → **pipeline de ML** (`ml/`, Python + scikit-learn) → **modelo treinado** (`.joblib` + metadados com hash SHA-256, métricas e gráficos em `artifacts/`).
-- **A cada clique, no uso:** a **interface web** (`frontend/`, HTML/CSS/JS + Plotly) envia as 14 características → a **API FastAPI** (`backend/`) confere os valores, converte m² → pés², roda o modelo e devolve **preço, faixa de erro e casas parecidas vendidas**.
-- A API carrega o modelo uma vez quando liga, confere o hash e **nunca treina** durante o uso (H4).
+### 14. Do modelo ao sistema (≈35 s)
+- **Fluxo:** CSV do Kaggle → **pipeline de ML** (`ml/`, Python + scikit-learn) → **modelo salvo** (`.joblib` + hash SHA-256) → **API FastAPI** (`backend/`: confere os valores, converte m² → pés², roda o modelo, nunca treina) → **interface web** (`frontend/`, 3 abas).
+- Abas: **Simular um imóvel** · **Imóveis reais** (Real × Modelo nas casas da prova) · **Como o modelo funciona**.
+- **Como sabemos que funciona:** 46 testes automáticos (pytest), teste de ponta a ponta no navegador e a API recusa o modelo se o hash não conferir.
 
-### 13. Etapa 5 · O que a pessoa vê: 3 abas (≈20 s)
-**Simular um imóvel** (abre aqui) · **Imóveis reais** (o modelo calcula agora as {n_hold} casas da prova e mostra Real × Modelo) · **Como o modelo funciona** (a história do treino).
-- **Como sabemos que funciona:** 46 testes automáticos (pytest), um teste de ponta a ponta no navegador que clica nas 3 abas e a API que recusa o arquivo do modelo se o hash SHA-256 não conferir.
-
-### 14. Demo ao vivo (≈2,5 min)
-1. **Simular um imóvel:** mudar área construída, qualidade e bairro; a estimativa e a faixa típica mudam na hora.
-   Descer até **Sua casa × casas reais vendidas**: características lado a lado e, para cada casa parecida, **Real | Modelo | Diferença**.
-2. **Imóveis reais:** "o modelo acabou de calcular as {n_hold} casas de teste". Clicar num ponto verde (acerto) e mostrar o painel **Real × Modelo**.
-   Filtrar **Erro grande** e abrir o Id {top_err['Id']}: mostrar o aviso de venda fora do normal.
+### 15. Demo ao vivo (≈2,5 min)
+1. **Simular um imóvel:** mudar área construída, qualidade e bairro; a estimativa e a faixa mudam na hora. Descer até **Sua casa × casas reais vendidas** (Real | Modelo | Diferença).
+2. **Imóveis reais:** clicar num ponto verde (acerto); filtrar **Erro grande** e abrir o Id {top_err['Id']} (venda fora do normal).
 3. Opcional: **Abrir esta casa no simulador** e depois **Voltar para a casa que você montou**.
 
-## Parte 4 · A resposta
+## Parte 7 · A resposta
 
-### 15. Voltando à pergunta (≈55 s)
-- **Fechar a história com a casa da capa:** {cover_txt} Com a faixa típica, o sistema diria "provavelmente entre {usd(ch_lo)} e {usd(ch_hi)}": o preço real caiu dentro.
-- **Dá para estimar? Sim, e sabendo o quanto confiar:** com 14 informações simples, erro de até 10% em {within10}% das casas nunca vistas, e uma faixa de erro que se confirmou ({band_cov} para 80% prometidos).
-- **H1** ✔ as características explicam ~{n(100 * M['r2'], 0)}% das diferenças de preço (R² {n(M['r2'], 2)}).
-- **H2** ✔ as árvores (erro médio {_mae(C_RF)} e {_mae(C_GBM)}) erraram menos que a \"linha reta\" ({_mae(C_RL)}).
-- **H3** ✔ os tipos de algoritmo diferem; entre as duas melhores versões, empate técnico.
-- **H4** ✔ o sistema usa o mesmo arquivo do treino (pipeline), sem mudar nada.
-- Limites: uma cidade dos EUA, 2006–2010; não é laudo de avaliação. Próximos passos: dados locais e atuais, tipo e data da venda como entradas, faixas de erro por tipo de casa.
-
-### 16. Obrigado! Perguntas?
-Deixar na tela durante as perguntas: 1.460 vendas reais · 7 em cada 10 casas com erro até 10% · erro médio {usd(M['mae'])} (chute: {usd(B['mae'])}) · {band_cov} das casas dentro da faixa. Respostas prontas para as perguntas mais prováveis: `docs/HouseValue_Guia_da_Apresentacao.pdf`, parte 4.
+### 16. Conclusão e perguntas (≈35 s)
+- **Casa da capa:** {cover_txt} Com a faixa típica, o sistema diria "provavelmente entre {usd(ch_lo)} e {usd(ch_hi)}": o preço real caiu dentro.
+- **Dá para estimar? Sim, e sabendo o quanto confiar.**
+- **H1** ✔ R² {n(M['r2'], 2)} · **H2** ✔ árvores {_mae(C_GBM)} × reta {_mae(C_RL)} · **H3** ✔ de {_mae(C_D)} a {_mae(C_GBM)}; os 2 melhores empatam · **H4** ✔ o sistema usa o mesmo pipeline do treino.
+- Limites: uma cidade dos EUA, 2006–2010; não é laudo. Próximos passos: dados locais e atuais, tipo e data da venda, faixas por tipo de casa.
+- O slide fica na tela durante as perguntas ("Obrigado! Perguntas?"). Respostas prontas: `docs/HouseValue_Guia_da_Apresentacao.pdf`.
 """, encoding="utf-8")
 
     # ------------------------------------------------------------------ v2: seções extras
@@ -533,9 +565,9 @@ Deixar na tela durante as perguntas: 1.460 vendas reais · 7 em cada 10 casas co
         ana = _load(ana_path)
         t = ana["tie_test"]
         tf = ana["tie_test_full"]
-        extra.append("\n## 11. Vencedor ou empate?\n")
-        extra.append(f"Os dois melhores do conjunto da aplicação, **{short(t['models'][0])}** e **{short(t['models'][1])}**, foram comparados com os hiperparâmetros fixos em {t['n_splits']} partições (RepeatedKFold 5 × 4) da partição de desenvolvimento. RMSLE médio: {n(t['mean'][0])} × {n(t['mean'][1])}. O primeiro venceu em {t['first_wins']} de {t['n_splits']} partições; diferença média {n(t['diff_mean'])} ± {n(t['diff_std'])}. Veredito: **{t['verdict']}** ({t['rule']})\n")
-        extra.append(f"\nNo conjunto completo, com as diferenças pareadas dos 5 folds do treino: {short(tf['models'][0])} × {short(tf['models'][1])}, o primeiro venceu {tf['first_wins']} de 5 folds; diferença {n(tf['diff_mean'])} ± {n(tf['diff_std'])} → {tf['verdict']}.\n")
+        extra.append("\n## 11. Comparação exploratória entre modelos\n")
+        extra.append(f"Os dois melhores do conjunto da aplicação, **{short(t['models'][0])}** e **{short(t['models'][1])}**, foram comparados com os hiperparâmetros fixos em {t['n_splits']} partições (RepeatedKFold 5 × 4) da partição de desenvolvimento. RMSLE médio: {n(t['mean'][0])} × {n(t['mean'][1])}. O primeiro venceu em {t['first_wins']} de {t['n_splits']} partições; diferença média {n(t['diff_mean'])} ± {n(t['diff_std'])}. Comparar a média com o desvio das partições não demonstra equivalência estatística.\n")
+        extra.append(f"\nNo conjunto completo, com as diferenças pareadas dos 5 folds do treino: {short(tf['models'][0])} × {short(tf['models'][1])}, o primeiro venceu {tf['first_wins']} de 5 folds; diferença {n(tf['diff_mean'])} ± {n(tf['diff_std'])}.\n")
         lc = ana["learning_curve"]
         extra.append("\n## 12. Curva de aprendizado\n")
         extra.append(table(["Imóveis no treino", "RMSLE treino", "RMSLE validação"], [[s_, n(a), n(b)] for s_, a, b in zip(lc["train_sizes"], lc["train_rmsle_mean"], lc["val_rmsle_mean"])]))
@@ -548,7 +580,7 @@ Deixar na tela durante as perguntas: 1.460 vendas reais · 7 em cada 10 casas co
             extra.append(table(["Segmento", "n", "MAE", "MAPE", "Viés médio"], [[r["segment"], r["n"], usd(r["mae"]), n(r["mape_pct"], 1) + "%", ("+" if r["bias"] >= 0 else "−") + usd(abs(r["bias"]))] for r in seg[key]]))
         extra.append("\n![Viés por faixa de preço](../artifacts/figures/eval_error_segments.png)\n")
         q = seg["price_quartile"]
-        extra.append(f"\nLeitura: o modelo puxa as estimativas para o meio da distribuição: na faixa mais barata o viés médio é {('+' if q[0]['bias'] >= 0 else '−') + usd(abs(q[0]['bias']))} e na mais cara {('+' if q[3]['bias'] >= 0 else '−') + usd(abs(q[3]['bias']))} (regressão à média). A condição de venda não é uma entrada do modelo, por isso vendas atípicas erram mais.\n")
+        extra.append(f"\nLeitura: o modelo puxa as estimativas para o meio da distribuição: na faixa mais barata o viés médio é {('+' if q[0]['bias'] >= 0 else '−') + usd(abs(q[0]['bias']))} e na mais cara {('+' if q[3]['bias'] >= 0 else '−') + usd(abs(q[3]['bias']))} (regressão à média). A condição de venda não é entrada do modelo; algumas vendas atípicas tiveram erros elevados, sem que isso prove a causa do erro.\n")
     if band:
         extra.append("\n## 14. Faixa típica de erro (80%)\n")
         extra.append(f"{band['method']} Fatores: previsto × [{n(band['factor_low'], 3)}, {n(band['factor_high'], 3)}]. "

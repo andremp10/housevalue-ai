@@ -1,8 +1,8 @@
-import { api, ApiError } from "./api.js";
-import * as charts from "./charts.js";
-import { initRealHouses } from "./realhouses.js";
-import { initSimulator, onThemeChange, openSampleById, whenReady } from "./simulator.js";
-import { $, $$, algoName, esc, nf, pct, toast, usd } from "./util.js";
+import { api, ApiError } from "./api.js?v=20261130";
+import * as charts from "./charts.js?v=20261130";
+import { initRealHouses } from "./realhouses.js?v=20261130";
+import { initSimulator, onThemeChange, openSampleById, whenReady } from "./simulator.js?v=20261130";
+import { $, $$, algoName, esc, nf, pct, toast, usd } from "./util.js?v=20261130";
 
 const loaded = {};
 const failState = (sel, e) => {
@@ -11,9 +11,12 @@ const failState = (sel, e) => {
 };
 
 // ------------------------------------------------------------------ abas
-const TABS = ["predict", "real", "how"];
-function selectTab(name, { focus = false } = {}) {
-  if (!TABS.includes(name)) name = "predict";
+const TABS = ["home", "predict", "real", "how"];
+const scrollPositions = {};
+let activeTab = null;
+function selectTab(name, { focus = false, resetScroll = false } = {}) {
+  if (!TABS.includes(name)) name = "home";
+  if (activeTab && activeTab !== name) scrollPositions[activeTab] = $("#content").scrollTop;
   for (const t of TABS) {
     const on = t === name;
     const b = $(`#tab-${t}`);
@@ -23,12 +26,14 @@ function selectTab(name, { focus = false } = {}) {
   }
   if (focus) $(`#tab-${name}`).focus();
   if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
-  $("#content").scrollTop = 0;
+  activeTab = name;
+  $("#content").scrollTo({ top: resetScroll ? 0 : (scrollPositions[name] || 0), behavior: "instant" });
   load(name);
   requestAnimationFrame(() => charts.resizeIn($(`#${name}`)));
 }
 function initTabs() {
   $$('[role="tab"]').forEach((b) => b.addEventListener("click", () => selectTab(b.getAttribute("aria-controls"))));
+  $$('[data-goto]').forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.goto, { focus: true, resetScroll: true })));
   $(".tabs").addEventListener("keydown", (e) => {
     const i = TABS.findIndex((t) => $(`#tab-${t}`).getAttribute("aria-selected") === "true");
     const map = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 };
@@ -40,10 +45,10 @@ function initTabs() {
 function load(name) {
   if (loaded[name]) return;
   loaded[name] = true;
-  ({ predict: () => initSimulator({ latency }), real: () => initRealHouses({ openInSimulator }), how: loadHow })[name]();
+  ({ home: () => {}, predict: () => initSimulator({ latency }), real: () => initRealHouses({ openInSimulator }), how: loadHow })[name]();
 }
 async function openInSimulator(id) {
-  selectTab("predict");
+  selectTab("predict", { resetScroll: true });
   await whenReady();
   const ok = await openSampleById(id);
   toast(ok ? `Casa Id ${id} aberta no simulador.` : "Casa não encontrada.");
@@ -86,12 +91,21 @@ async function initStatus() {
 let comparison = null;
 async function loadHow() {
   try {
-    const [ov, comp, ev, imp, ana, form, eda, real] = await Promise.all([
-      api.overview(), api.comparison(), api.evaluation(), api.importance(), api.modelAnalysis().catch(() => null),
+    const [ov, comp, imp, ana, form, eda, real] = await Promise.all([
+      api.overview(), api.comparison(), api.importance(), api.modelAnalysis().catch(() => null),
       api.formOptions(), api.eda(), api.realHouses(),
     ]);
     comparison = comp;
     const labels = Object.fromEntries(form.fields.map((f) => [f.name, f.label]));
+    $("#knowledge-sources").innerHTML = `<thead><tr><th>Fonte</th><th>Conteúdo</th><th>Uso</th></tr></thead><tbody>
+      <tr><td>train.csv</td><td>${nf(ov.dataset.labelled_rows)} vendas com preço; Id identifica cada registro</td><td>Desenvolvimento e avaliação em partições separadas</td></tr>
+      <tr><td>test.csv</td><td>${nf(ov.dataset.unlabelled_rows)} imóveis sem preço</td><td>Sem alvo conhecido; não mede erro local</td></tr>
+      <tr><td>Dicionário e metadados</td><td>Descrição das colunas, faixas e categorias</td><td>Entendimento e validação das entradas</td></tr>
+      <tr><td>Modelo treinado</td><td>Padrões aprendidos e parâmetros do pipeline</td><td>Gerar estimativas; não contém regras humanas documentadas</td></tr></tbody>`;
+    $("#knowledge-table").innerHTML = `<thead><tr><th>Variável</th><th>Descrição</th><th>Valores aceitos</th></tr></thead><tbody>${form.fields.map((f) => {
+      const values = f.type === "category" ? f.options.map((o) => o.label).join(", ") : `${nf(f.min, 1)} a ${nf(f.max, 1)}${f.unit ? ` ${f.unit}` : ""}`;
+      return `<tr><td>${esc(f.label)}<br><small>${esc(f.name)}</small></td><td>${esc(f.help || "—")}</td><td>${esc(values)}</td></tr>`;
+    }).join("")}</tbody>`;
     const sm = real.summary;
     const h = ov.model.holdout_metrics, b = ov.model.baseline_holdout_metrics;
     const mono = ov.model.config.includes("monot");
@@ -100,7 +114,7 @@ async function loadHow() {
     $("#story").innerHTML = [
       ["Os dados", `<b>${nf(ov.dataset.labelled_rows)}</b> casas vendidas em Ames, Iowa (EUA), entre 2006 e 2010, com o preço da venda. O modelo usa <b>14 características</b> de cada casa: áreas (em m²), qualidade, conservação, ano, quartos, banheiros, garagem, bairro e outras.`],
       ["Como ele aprende", `O algoritmo escolhido, <b>Gradient Boosting</b>, monta centenas de pequenas árvores de decisão, cada uma corrigindo os erros das anteriores.${mono ? " Ele segue regras de bom senso: com o resto igual, mais área, mais qualidade ou mais garagem nunca diminuem a estimativa." : ""}`],
-      ["Como foi testado", `Antes do treino, <b>${nf(ov.model.holdout_n)}</b> casas (20%) foram separadas e o modelo nunca as viu. É como uma prova com questões inéditas: o erro é medido só nelas.`],
+      ["Como foi testado", `Antes do treino, <b>${nf(ov.model.holdout_n)}</b> casas (20%) foram separadas e não foram usadas para ajustar o modelo. Elas já haviam sido consultadas na versão anterior; portanto, não são uma avaliação totalmente inédita do projeto.`],
       ["O resultado", `Nessas casas, o erro típico foi de <b>${nf(sm.median_ape_pct, 1)}%</b> e <b>${pct(sm.within_10pct)}</b> delas ficaram a até 10% do preço real. Erro médio: <b>${usd(h.mae)}</b>, contra ${usd(b.mae)} de quem sempre chutasse o preço mediano.`],
       ["Os limites", q ? `Ele puxa as estimativas para o meio: nas casas mais baratas fica, em média, ${usd(Math.abs(q[0].bias))} acima do real; nas mais caras, ${usd(Math.abs(q[3].bias))} abaixo. Vale só para essa cidade e época e não substitui uma avaliação profissional.` : "Vale só para essa cidade e época e não substitui uma avaliação profissional."],
     ].map(([t, p]) => `<li><h3>${t}</h3><p>${p}</p></li>`).join("");
@@ -118,7 +132,7 @@ async function loadHow() {
     const cand = comp.candidates_holdout?.rows || [];
     if (cand.length) {
       const t = ana?.tie_test;
-      $("#algo-desc").textContent = `Testamos ${cand.length} algoritmos com os mesmos dados. A escolha foi feita antes de olhar as casas de teste, por validação cruzada.${t ? ` O escolhido e o segundo colocado ficaram praticamente empatados: a diferença entre eles é menor que a variação de uma divisão dos dados para outra.` : ""} O gráfico mostra o erro médio de cada um nas casas de teste, só para comparação.`;
+      $("#algo-desc").textContent = `Testamos ${cand.length} configurações com os mesmos dados. A versão atual foi escolhida por validação cruzada; as casas de teste já haviam sido consultadas na versão anterior.${t ? ` O escolhido e o segundo colocado tiveram resultados próximos entre divisões dos dados.` : ""} O gráfico mostra o erro médio nas casas de teste, para comparação.`;
       charts.algoMae("chart-algo-mae", cand);
     }
     renderTechnical(comp, ana, eda);
@@ -148,8 +162,8 @@ function renderTechnical(comp, ana, eda) {
 
   if (ana) {
     const t = ana.tie_test;
-    $("#tie-verdict").textContent = t.verdict;
-    $("#tie-desc").textContent = `${algoName(t.models[0])} × ${algoName(t.models[1])} em ${t.n_splits} divisões diferentes dos dados. O primeiro venceu ${t.first_wins}; diferença média ${nf(t.diff_mean, 4)} ± ${nf(t.diff_std, 4)}. ${t.rule}`;
+    $("#tie-verdict").textContent = "exploratória";
+    $("#tie-desc").textContent = `${algoName(t.models[0])} × ${algoName(t.models[1])} em ${t.n_splits} divisões dos dados. O primeiro venceu ${t.first_wins}; diferença média ${nf(t.diff_mean, 4)} e desvio ${nf(t.diff_std, 4)}. Essa comparação não demonstra equivalência estatística.`;
     charts.tieDots("chart-tie", t);
     const lc = ana.learning_curve;
     $("#lc-desc").textContent = `O erro de validação cai de ${nf(lc.val_rmsle_mean[0], 4)} com ${lc.train_sizes[0]} casas para ${nf(lc.val_rmsle_mean.at(-1), 4)} com ${lc.train_sizes.at(-1)}. A distância até a linha de treino mostra o sobreajuste.`;
@@ -174,4 +188,4 @@ function renderSet(key) {
 initTabs();
 initTheme();
 initStatus();
-selectTab(location.hash.slice(1) || "predict");
+selectTab(location.hash.slice(1) || "home");

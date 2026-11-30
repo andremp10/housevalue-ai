@@ -1,7 +1,7 @@
 // Gráficos Plotly.js. Cores lidas dos tokens CSS e convertidas para rgb (o Plotly não lê OKLCH).
 // Convenção: laranja (--real) só para preço real de venda; azul (--model) só para estimativas do
 // modelo; verde/âmbar/vermelho só para a situação do erro; o resto em tons neutros.
-import { algoName } from "./util.js";
+import { algoName } from "./util.js?v=20261130";
 
 const registry = new Map();
 const stale = new Set();
@@ -48,6 +48,17 @@ const usdTxt = (v) => "US$ " + Math.round(v).toLocaleString("pt-BR");
 const milTxt = (v) => `${Math.round(v / 1000).toLocaleString("pt-BR")} mil`;
 
 export const plotlyReady = () => typeof window.Plotly !== "undefined";
+
+export function clear(id, message) {
+  const node = document.getElementById(id);
+  registry.delete(id); stale.delete(id); clicks.delete(id);
+  if (!node) return;
+  if (plotlyReady()) window.Plotly.purge(node);
+  const p = document.createElement("p");
+  p.className = "chart-fallback";
+  p.textContent = message;
+  node.replaceChildren(p);
+}
 
 // Gráficos em áreas ocultas (aba não ativa, painel recolhido) não são desenhados: o Plotly
 // falha em alguns tipos (ex.: scattergl/WebGL) com tamanho zero. Ficam pendentes e são
@@ -199,9 +210,9 @@ function wfRange(d) {
 export function waterfall(id, d) {
   draw(id, (t) => {
     const eff = d.effects.filter((e) => e.effect !== null);
-    const inter = Math.abs(d.interaction) >= 1;
-    const x = ["Cenário A", ...eff.map((e) => e.label), ...(inter ? ["Interação"] : []), "Atual"];
-    const y = [d.base_price, ...eff.map((e) => e.effect), ...(inter ? [d.interaction] : []), d.target_price];
+    const inter = Math.abs(d.remainder) >= 1;
+    const x = ["Cenário A", ...eff.map((e) => e.label), ...(inter ? [d.interaction === null ? "Restante não atribuído" : "Interação"] : []), "Atual"];
+    const y = [d.base_price, ...eff.map((e) => e.effect), ...(inter ? [d.remainder] : []), d.target_price];
     const measure = ["absolute", ...eff.map(() => "relative"), ...(inter ? ["relative"] : []), "total"];
     return {
       data: [{

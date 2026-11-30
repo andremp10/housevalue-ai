@@ -1,9 +1,9 @@
 """Carregamento do pipeline salvo e geração de previsões (PRD §12.1, §17).
 
 A API nunca treina: apenas carrega o artefato gerado por `python -m ml.train`.
-Antes de carregar o .joblib, o SHA-256 do arquivo é comparado ao registrado em
-model_metadata.json (gerado pelo próprio pipeline), evitando carregar um artefato
-de origem desconhecida ou adulterado.
+Antes de carregar o .joblib, o SHA-256 é comparado ao dos metadados locais para
+detectar divergência. Isso não autentica a origem quando ambos podem ser alterados;
+arquivos joblib devem vir de fonte confiável, pois a desserialização executa código.
 
 Unidades: o modelo foi treinado em pés² (dados originais de Ames). A API recebe e
 devolve áreas em m²; a conversão é feita aqui, na fronteira (ml/units.py).
@@ -422,10 +422,15 @@ class PredictionService:
             effects.append(item)
         total = p_target - p_base
         isolated = sum(e["effect"] for e in effects if e["effect"] is not None)
+        remainder = round(total - isolated, 2)
+        method = "Cada efeito é a previsão de A trocando só aquela característica, menos a previsão de A. "
+        method += ("O restante inclui efeitos não calculados e possíveis interações; não pode ser atribuído apenas à interação. "
+                   if skipped else "A interação é o restante (total menos a soma dos efeitos isolados). ")
+        method += "Mostra o comportamento do modelo, não causa."
         return {
             "base_price": round(p_base, 2), "target_price": round(p_target, 2), "total": round(total, 2),
-            "effects": effects, "interaction": round(total - isolated, 2), "currency": self.metadata["currency"],
-            "method": "Cada efeito é a previsão de A trocando só aquela característica, menos a previsão de A. A interação é o restante (total menos a soma dos efeitos). Mostra o comportamento do modelo, não causa.",
+            "effects": effects, "interaction": None if skipped else remainder, "remainder": remainder,
+            "currency": self.metadata["currency"], "method": method,
         }
 
     # ------------------------------------------------------------ sensibilidade

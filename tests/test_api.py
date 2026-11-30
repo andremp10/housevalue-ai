@@ -235,6 +235,19 @@ def test_decompose_rejects_invalid(client, holdout_row):
     assert client.post("/api/predict/decompose", json={"base": body, "target": bad}).status_code == 422
 
 
+def test_decompose_does_not_call_unisolated_effect_interaction(client, holdout_row):
+    _, body = holdout_row
+    base = dict(body, year_built=1960, year_remod_add=1960)
+    target = dict(body, year_built=2000, year_remod_add=2000)
+    response = client.post("/api/predict/decompose", json={"base": base, "target": target})
+    assert response.status_code == 200
+    result = response.json()
+    assert any(effect["effect"] is None for effect in result["effects"])
+    assert result["interaction"] is None
+    assert abs(sum(e["effect"] or 0 for e in result["effects"]) + result["remainder"] - result["total"]) < 0.05
+    assert "não calculados" in result["method"]
+
+
 def test_model_analysis_endpoint(client):
     a = client.get("/api/analytics/model-analysis").json()
     split = json.loads(config.SPLIT_PATH.read_text(encoding="utf-8"))

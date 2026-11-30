@@ -9,9 +9,9 @@
   <script>
     try { const t = localStorage.getItem("hv.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
   </script>
-  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css?v=20261130">
   <script src="assets/vendor/plotly-2.35.2.min.js" defer></script>
-  <script type="module" src="assets/js/app.js"></script>
+  <script type="module" src="assets/js/app.js?v=20261130"></script>
 </head>
 <body>
   <a class="skip" href="#content">Pular para o conteúdo</a>
@@ -40,7 +40,8 @@
         </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="Seções">
-        <button role="tab" id="tab-predict" aria-controls="predict" aria-selected="true"><span class="tab-long">Simular um imóvel</span><span class="tab-short">Simular</span></button>
+        <button role="tab" id="tab-home" aria-controls="home" aria-selected="true">Início</button>
+        <button role="tab" id="tab-predict" aria-controls="predict" aria-selected="false" tabindex="-1"><span class="tab-long">Simular um imóvel</span><span class="tab-short">Simular</span></button>
         <button role="tab" id="tab-real" aria-controls="real" aria-selected="false" tabindex="-1"><span class="tab-long">Imóveis reais</span><span class="tab-short">Reais</span></button>
         <button role="tab" id="tab-how" aria-controls="how" aria-selected="false" tabindex="-1"><span class="tab-long">Como o modelo funciona</span><span class="tab-short">Como funciona</span></button>
       </nav>
@@ -53,10 +54,38 @@
     </header>
 
     <main id="content" class="content" tabindex="-1">
+      <section id="home" role="tabpanel" aria-labelledby="tab-home" class="view home">
+        <div class="home__hero">
+          <div class="home__intro">
+            <p class="home__kicker">UM ESTUDO SOBRE PREVISÃO IMOBILIÁRIA</p>
+            <h1>O que os dados contam sobre o preço de uma casa?</h1>
+            <p class="home__lead">Explore como características de imóveis se relacionam com os preços de venda e acompanhe o raciocínio de um modelo de previsão.</p>
+            <div class="home__actions"><button type="button" class="btn btn--primary home__primary" data-goto="predict">Começar simulação <span aria-hidden="true">→</span></button><button type="button" class="home__text-link" data-goto="how">Conhecer o modelo <span aria-hidden="true">↗</span></button></div>
+            <div class="home__facts" aria-label="Contexto do estudo"><span><strong>14</strong> características</span><span><strong>2006–10</strong> vendas históricas</span><span><strong>Ames, IA</strong> Estados Unidos</span></div>
+          </div>
+          <aside class="home__overview" aria-label="Como funciona a análise">
+            <div class="home__overview-head"><span>DO DADO À ESTIMATIVA</span><span>01 — 03</span></div><div class="home__diagram" aria-hidden="true"><svg viewBox="0 0 460 98" fill="none"><path d="M10 84H450M55 84V43L104 11L153 43V84M73 84V51H96V84M113 51H135V68H113zM37 45L104 3L171 45M195 64H264M250 52L264 64L250 76M289 83V27H434V83M305 68L330 56L351 62L374 39L395 47L418 31" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="330" cy="56" r="3" fill="currentColor"/><circle cx="374" cy="39" r="3" fill="currentColor"/><circle cx="418" cy="31" r="3" fill="currentColor"/></svg></div>
+            <ol class="home__steps">
+              <li><span>01</span><div><h2>Características</h2><p>Uma casa é descrita por informações como localização, área e acabamento.</p></div></li>
+              <li><span>02</span><div><h2>Vendas históricas</h2><p>O modelo aprende padrões a partir de imóveis vendidos em Ames.</p></div></li>
+              <li><span>03</span><div><h2>Estimativa</h2><p>A previsão é acompanhada por comparações e seus limites.</p></div></li>
+            </ol>
+            <p class="home__overview-foot">Uma ferramenta para explorar, comparar e compreender.</p>
+          </aside>
+        </div>
+        <div class="home__path-head"><div><p>UMA JORNADA EM TRÊS PASSOS</p><h2>Da hipótese à análise</h2></div><span>Escolha por onde começar</span></div>
+        <div class="home__path">
+          <button type="button" class="home__path-item" data-goto="predict"><span class="home__number">01</span><span class="home__path-copy"><strong>Simule um imóvel</strong><small>Altere as características e veja a estimativa responder.</small><span>Começar a explorar →</span></span></button>
+          <button type="button" class="home__path-item" data-goto="real"><span class="home__number">02</span><span class="home__path-copy"><strong>Compare com vendas</strong><small>Observe preços reais e descubra onde o modelo acerta ou erra.</small><span>Explorar imóveis reais →</span></span></button>
+          <button type="button" class="home__path-item" data-goto="how"><span class="home__number">03</span><span class="home__path-copy"><strong>Entenda o modelo</strong><small>Conheça os dados, a avaliação e os limites das previsões.</small><span>Ver como funciona →</span></span></button>
+        </div>
+        <p class="home__footer">Uma estimativa experimental, não uma avaliação imobiliária profissional.</p>
+      </section>
       <!-- ======================================================== SIMULADOR -->
-      <section id="predict" role="tabpanel" aria-labelledby="tab-predict" class="view">
+      <section id="predict" role="tabpanel" aria-labelledby="tab-predict" class="view" hidden>
         <div class="hero">
           <div>
+            <p class="section-index">01 / SIMULAÇÃO</p>
             <h1>Simular um imóvel</h1>
             <p class="hero__sub">Descreva uma casa e veja quanto o modelo estima. Abaixo, ela é comparada com casas parecidas que foram vendidas de verdade.</p>
           </div>
@@ -75,7 +104,9 @@
 
         <div class="sim" id="sim" hidden>
           <form class="panel sim__inputs" id="predict-form" novalidate>
+            <div class="sim__form-intro"><div><p class="sim__eyebrow">1 / CARACTERÍSTICAS</p><h2>Monte o imóvel</h2><p>Ajuste os campos para explorar a estimativa. Os valores iniciais representam um imóvel típico da base.</p></div></div>
             <div class="origin" id="origin" aria-live="polite"></div>
+            <nav class="sim__group-nav" id="group-nav" aria-label="Grupos de características"></nav>
             <div id="form-groups"></div>
             <div class="sim__submit" id="manual-submit" hidden>
               <button type="submit" class="btn btn--primary" id="submit-btn"><span class="btn__label">Estimar preço</span><span class="spinner" aria-hidden="true"></span></button>
@@ -86,12 +117,13 @@
             <div class="panel result" id="result">
               <div class="progress" aria-hidden="true"></div>
               <div class="result__head">
-                <span class="result__label"><span class="key key--model"></span>Estimativa do modelo</span>
+                <span class="result__label"><span class="key key--model"></span>2 / ESTIMATIVA DO MODELO</span>
                 <span class="live-dot" id="live-dot"><span></span>ao vivo</span>
               </div>
               <p class="result__value" aria-live="polite" aria-atomic="true"><span class="ccy">US$</span><span id="result-value">–</span></p>
               <p class="result__range" id="result-range"></p>
               <p class="result__caption">Estimativa experimental · Ames, Iowa · vendas de 2006 a 2010</p>
+              <p class="result__stale" role="status">Estimativa anterior. Corrija os campos ou atualize a simulação para obter um resultado válido.</p>
               <div id="result-compare" class="result__compare"></div>
               <div id="result-error" class="alert alert--error" role="alert" hidden></div>
               <div class="strip">
@@ -112,7 +144,7 @@
 
         <section class="panel cmpx" id="cmp-similar" hidden aria-labelledby="cmpx-title">
           <div class="panel__bar">
-            <h2 class="panel__title" id="cmpx-title">Sua casa × casas reais vendidas</h2>
+            <h2 class="panel__title" id="cmpx-title">3 / Sua casa × casas reais vendidas</h2>
             <span class="fine"><span class="key key--real"></span>Real (venda) <span class="key key--model"></span>Modelo (estimativa)</span>
           </div>
           <p class="fine" id="cmpx-intro"></p>
@@ -121,7 +153,7 @@
         </section>
 
         <details class="more" id="more" open>
-          <summary>Explorar o modelo: sensibilidade, algoritmos lado a lado e cenários</summary>
+          <summary>4 / Explorar o modelo: sensibilidade, algoritmos lado a lado e cenários</summary>
           <div class="more__grid">
             <div class="panel sens" id="panel-sens">
               <div class="sens__head">
@@ -149,12 +181,14 @@
             </div>
           </div>
         </details>
+        <div class="journey-next"><div><span>PRÓXIMO PASSO · 02</span><h2>Compare com vendas reais</h2><p>Veja onde as estimativas ficaram próximas — e onde o modelo errou.</p></div><button type="button" class="btn" data-goto="real">Explorar imóveis reais →</button></div>
       </section>
 
       <!-- ======================================================== IMÓVEIS REAIS -->
       <section id="real" role="tabpanel" aria-labelledby="tab-real" class="view" hidden>
         <div class="hero">
           <div>
+            <p class="section-index">02 / CASOS REAIS</p>
             <h1>O modelo contra os preços reais</h1>
             <p class="hero__sub">Casas que foram vendidas de verdade e que o modelo nunca viu no treino. Para cada uma, o modelo estima o preço e comparamos com o valor pelo qual ela foi vendida.</p>
           </div>
@@ -209,12 +243,14 @@
             </section>
           </div>
         </div>
+        <div class="journey-next"><div><span>PRÓXIMO PASSO · 03</span><h2>Entenda o modelo</h2><p>Conheça os dados, a avaliação e os limites por trás dos resultados.</p></div><button type="button" class="btn" data-goto="how">Ver como funciona →</button></div>
       </section>
 
       <!-- ======================================================== COMO FUNCIONA -->
       <section id="how" role="tabpanel" aria-labelledby="tab-how" class="view" hidden>
         <div class="hero">
           <div>
+            <p class="section-index">03 / O MODELO</p>
             <h1>Como o modelo funciona</h1>
             <p class="hero__sub">O que ele aprendeu, como foi testado, onde acerta e onde erra.</p>
           </div>
@@ -222,11 +258,21 @@
         <div id="how-state" class="loading-panel"><div class="skeleton skeleton--lg"></div></div>
         <div id="how-body" class="stack" hidden>
           <section class="panel"><ol class="story" id="story"></ol></section>
+          <details class="more">
+            <summary id="knowledge-summary">Base de conhecimento e variáveis do modelo</summary>
+            <div class="more__body"><section class="panel">
+              <p class="fine">Os dados contêm 1.460 vendas históricas com preço conhecido. A aplicação usa 14 das 79 características originais; os limites e categorias abaixo vêm da partição de desenvolvimento. As 292 vendas reservadas podem ser examinadas na aba Imóveis reais.</p>
+              <h2 class="panel__title">Arquivos e uso dos dados</h2>
+              <div class="table-wrap"><table class="table" id="knowledge-sources" aria-label="Fontes da base de conhecimento"></table></div>
+              <h2 class="panel__title">Variáveis usadas pela aplicação</h2>
+              <div class="table-wrap"><table class="table" id="knowledge-table" aria-label="Descrição das variáveis usadas pelo modelo"></table></div>
+            </section></div>
+          </details>
 
           <div class="grid-2">
             <section class="panel">
               <h2 class="panel__title">O que mais pesa no preço</h2>
-              <p class="fine">Quanto o erro do modelo aumenta quando a característica é embaralhada entre as casas. Quanto maior a barra, mais o modelo depende dela.</p>
+              <p class="fine">Quanto o erro do modelo aumenta quando a característica é embaralhada entre as casas. Quanto maior a barra, mais o modelo depende dela. Isso não demonstra relação de causa; variáveis correlacionadas podem dividir a importância.</p>
               <div class="chart chart--perm" id="chart-perm" role="img" aria-label="Importância das características"></div>
             </section>
             <section class="panel">
@@ -271,7 +317,7 @@
               </section>
               <div class="grid-2">
                 <section class="panel">
-                  <h2 class="panel__title">Vencedor ou empate? <span class="badge" id="tie-verdict"></span></h2>
+                  <h2 class="panel__title">Comparação exploratória entre modelos <span class="badge" id="tie-verdict"></span></h2>
                   <p class="fine" id="tie-desc"></p>
                   <div class="chart chart--tie" id="chart-tie" role="img" aria-label="Erro de cada partição para os dois melhores modelos"></div>
                 </section>

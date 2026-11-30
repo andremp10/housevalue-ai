@@ -48,7 +48,8 @@
 - **Referência full:** `HistGradientBoostingRegressor (nativo, monotônico) + log1p(y)`.
 - Reajustado na partição de desenvolvimento inteira (1168 imóveis). O artefato avaliado abaixo é o mesmo arquivo carregado pela API (SHA-256 `e75046fbc0f03cc16e1b5aa4a145d6a455a85d6082fbd3c036468bb708372eb5`).
 
-## 5. Holdout (292 imóveis, avaliação única)
+## 5. Holdout (292 imóveis)
+Esta partição já havia sido consultada na v1, portanto não é uma prova totalmente inédita do projeto. A seleção das variáveis antes da validação cruzada também pode produzir otimismo na CV.
 
 | Artefato | Configuração | RMSLE | MAE | RMSE | R² |
 |---|---|---|---|---|---|
@@ -171,10 +172,10 @@ Calculado depois da seleção, não usado para escolher o modelo. Alimenta o pai
 
 ## 11. Vencedor ou empate?
 
-Os dois melhores do conjunto da aplicação, **HistGradientBoosting (nativo, monotônico) + log1p(y)** e **HistGradientBoosting (categorias nativas) + log1p(y)**, foram comparados com os hiperparâmetros fixos em 20 partições (RepeatedKFold 5 × 4) da partição de desenvolvimento. RMSLE médio: 0,1320 × 0,1328. O primeiro venceu em 16 de 20 partições; diferença média 0,0008 ± 0,0020. Veredito: **empate técnico** (Empate técnico quando |diferença média| < desvio-padrão das diferenças entre partições.)
+Os dois melhores do conjunto da aplicação, **HistGradientBoosting (nativo, monotônico) + log1p(y)** e **HistGradientBoosting (categorias nativas) + log1p(y)**, foram comparados com os hiperparâmetros fixos em 20 partições (RepeatedKFold 5 × 4) da partição de desenvolvimento. RMSLE médio: 0,1320 × 0,1328. O primeiro venceu em 16 de 20 partições; diferença média 0,0008 ± 0,0020. Essa comparação é exploratória: comparar média e desvio entre partições não demonstra equivalência estatística.
 
 
-No conjunto completo, com as diferenças pareadas dos 5 folds do treino: HistGradientBoosting (nativo, monotônico) + log1p(y) × HistGradientBoosting (categorias nativas) + log1p(y), o primeiro venceu 3 de 5 folds; diferença 0,0002 ± 0,0013 → empate técnico.
+No conjunto completo, com as diferenças pareadas dos 5 folds do treino: HistGradientBoosting (nativo, monotônico) + log1p(y) × HistGradientBoosting (categorias nativas) + log1p(y), o primeiro venceu 3 de 5 folds; diferença 0,0002 ± 0,0013. Isso não demonstra equivalência estatística.
 
 
 ## 12. Curva de aprendizado
@@ -240,7 +241,7 @@ viés = média de (real − previsto). Positivo: o modelo subestima; negativo: s
 ![Viés por faixa de preço](../artifacts/figures/eval_error_segments.png)
 
 
-Leitura: o modelo puxa as estimativas para o meio da distribuição: na faixa mais barata o viés médio é −US$ 6.879 e na mais cara +US$ 10.758 (regressão à média). A condição de venda não é uma entrada do modelo, por isso vendas atípicas erram mais.
+Leitura: o modelo puxa as estimativas para o meio da distribuição: na faixa mais barata o viés médio é −US$ 6.879 e na mais cara +US$ 10.758 (regressão à média). A condição de venda não é uma entrada do modelo; algumas vendas atípicas tiveram erros elevados, sem que isso prove a causa do erro.
 
 
 ## 14. Faixa típica de erro (80%)
